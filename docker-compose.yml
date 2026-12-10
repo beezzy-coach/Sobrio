@@ -1,0 +1,109 @@
+# =============================================================================
+# Sobrio — environnement de développement local
+#
+#   docker compose up --build
+#
+#   - Frontend (React + Vite) : http://localhost:5173
+#   - API (FastAPI)           : http://localhost:8000/docs   (doc interactive Swagger)
+#   - Adminer (UI SQL)        : http://localhost:8080        (serveur: db, user/mdp: voir .env)
+#   - Broker MQTT             : localhost:1883             (topic sobrio/#)
+#   - Simulateur d'usine      : publie la puissance de chaque machine toutes les 5 s
+#   - Ingestion               : écoute MQTT et écrit les mesures en base
+# =============================================================================
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    container_name: sobrio-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sobrio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sobrio}
+      POSTGRES_DB: ${POSTGRES_DB:-sobrio}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sobrio} -d ${POSTGRES_DB:-sobrio}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: sobrio-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sobrio}:${POSTGRES_PASSWORD:-sobrio}@db:5432/${POSTGRES_DB:-sobrio}
+      CORS_ORIGIN: http://localhost:5173
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-dev}
+      MQTT_HOST: mqtt
+      USE_MOCK_ECO2MIX: ${USE_MOCK_ECO2MIX:-true}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    # Applique les migrations, (ré)injecte les données de démo, puis lance l'API avec rechargement automatique.
+    command: sh -c "alembic upgrade head && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: sobrio-mqtt
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  simulator:
+    build: ./backend
+    container_name: sobrio-simulator
+    depends_on:
+      - mqtt
+      - backend
+    environment:
+      MQTT_HOST: mqtt
+      SIMULATOR_SPEED: ${SIMULATOR_SPEED:-1}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sobrio}:${POSTGRES_PASSWORD:-sobrio}@db:5432/${POSTGRES_DB:-sobrio}
+    volumes:
+      - ./backend:/app
+    command: python -m app.simulator
+
+  ingestor:
+    build: ./backend
+    container_name: sobrio-ingestor
+    depends_on:
+      - mqtt
+      - backend
+    environment:
+      MQTT_HOST: mqtt
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sobrio}:${POSTGRES_PASSWORD:-sobrio}@db:5432/${POSTGRES_DB:-sobrio}
+    volumes:
+      - ./backend:/app
+    command: python -m app.ingest
+
+  frontend:
+    build: ./frontend
+    container_name: sobrio-frontend
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+  adminer:
+    image: adminer:4
+    container_name: sobrio-adminer
+    depends_on:
+      - db
+    ports:
+      - "8080:8080"
+
+volumes:
+  db-data:
