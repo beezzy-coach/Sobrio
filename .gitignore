@@ -13,6 +13,13 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# C / C++ (passerelle et firmware)
+build/
+build-host/
+sdkconfig
+sdkconfig.old
+managed_components/
+
 # Environnement (secrets)
 .env
 .env.*

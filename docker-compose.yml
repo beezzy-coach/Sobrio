@@ -9,6 +9,11 @@
 #   - Broker MQTT             : localhost:1883             (topic sobrio/#)
 #   - Simulateur d'usine      : publie la puissance de chaque machine toutes les 5 s
 #   - Ingestion               : écoute MQTT et écrit les mesures en base
+#
+# Option « passerelle » (C++) : un compteur électrique simulé en Modbus TCP et la passerelle qui le lit
+# et publie ses mesures en MQTT, à la place du simulateur Python pour trois machines :
+#
+#   SIMULATOR_SKIP=CMP-01,CTA-01,ECL-01 docker compose --profile passerelle up --build
 # =============================================================================
 
 services:
@@ -66,6 +71,7 @@ services:
     environment:
       MQTT_HOST: mqtt
       SIMULATOR_SPEED: ${SIMULATOR_SPEED:-1}
+      SIMULATOR_SKIP: ${SIMULATOR_SKIP:-}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-sobrio}:${POSTGRES_PASSWORD:-sobrio}@db:5432/${POSTGRES_DB:-sobrio}
     volumes:
       - ./backend:/app
@@ -83,6 +89,28 @@ services:
     volumes:
       - ./backend:/app
     command: python -m app.ingest
+
+  compteur:
+    build: ./gateway
+    container_name: sobrio-compteur
+    profiles: ["passerelle"]
+    command: compteur-simule
+    ports:
+      - "5020:5020"
+
+  passerelle:
+    build: ./gateway
+    container_name: sobrio-passerelle
+    profiles: ["passerelle"]
+    depends_on:
+      - compteur
+      - mqtt
+    restart: unless-stopped
+    environment:
+      MODBUS_HOST: compteur
+      MODBUS_PORT: 5020
+      MQTT_HOST: mqtt
+      POLL_SECONDS: 5
 
   frontend:
     build: ./frontend

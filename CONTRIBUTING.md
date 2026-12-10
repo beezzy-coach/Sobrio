@@ -56,6 +56,7 @@ Puis ouvrez une **Pull Request** vers `main` avec `Closes #<numéro de l'issue>`
 
 - [ ] `cd backend && ruff check . && mypy app && pytest` passe
 - [ ] `cd frontend && npm run build` passe
+- [ ] Si vous touchez au C/C++ : `ctest` passe dans `gateway/build` et `firmware/build-host`, sans nouvel avertissement du compilateur
 - [ ] J'ai retiré le commentaire `TODO ... (SOB-0XX)` correspondant au ticket
 - [ ] J'ai retiré le `@pytest.mark.skip` du test du ticket s'il en existe un
 - [ ] J'ai ajouté au moins un test quand c'est pertinent
@@ -98,10 +99,12 @@ Règles : un sujet = une discussion ; citez le ticket concerné (`SOB-0XX`) ; un
 ## 6. Conventions de code
 
 - **Python** : typage partout (`mypy`), formaté et linté par `ruff`. Les routes restent courtes : la logique va dans `app/services/`, sans dépendance à FastAPI ni à la base.
+- **C++ (passerelle)** : C++17, pas de dépendance externe sans en parler d'abord dans Discussions. Le code qui encode ou décode les trames (`modbus.cpp`, `mqtt.cpp`) ne touche jamais au réseau : il se teste seul. Formatage avec `clang-format`.
+- **C (capteur)** : tout ce qui est calcul va dans le composant portable `components/sobrio_capteur` (compilé et testé sur PC) ; `main/main.c` ne contient que l'accès au matériel ESP32.
 - **TypeScript strict** côté front. Évitez `any` ; si vous ne pouvez pas faire autrement, expliquez pourquoi en commentaire.
 - Noms de variables et de fonctions **en anglais**, commentaires, docs et interface **en français**.
 - Les seuils et coefficients métier sont des **constantes nommées**, documentées dans la page [Cahier des charges](https://github.com/beezzy-coach/Sobrio/wiki/Cahier-des-charges) du wiki.## Étiquettes
 
 Les étiquettes indiquent uniquement les **compétences** mobilisées par un ticket (un ticket peut en avoir plusieurs) :
 
-`analyse fonctionnelle` · `api & intégration` · `architecture` · `backend` · `base de données` · `cloud` · `cybersécurité` · `data` · `devops` · `documentation` · `frontend` · `gestion de projet` · `ia` · `mobile` · `tests & qualité` · `ux/ui` · `iot & industrie`Le **niveau** est donné par la pastille au début du titre : 🟢 débutant · 🟡 intermédiaire · 🔴 avancé.
+`analyse fonctionnelle` · `api & intégration` · `architecture` · `backend` · `base de données` · `cloud` · `cybersécurité` · `data` · `devops` · `documentation` · `frontend` · `gestion de projet` · `ia` · `mobile` · `tests & qualité` · `ux/ui` · `iot & industrie` · `embarqué`Le **niveau** est donné par la pastille au début du titre : 🟢 débutant · 🟡 intermédiaire · 🔴 avancé.

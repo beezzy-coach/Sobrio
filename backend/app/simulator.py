@@ -60,6 +60,10 @@ def main() -> None:  # pragma: no cover - boucle infinie, lancée par docker com
             machines = [(m.code, m.workshop.code, m.kind.value, m.nominal_kw, m.idle_kw) for m in db.query(Machine)]
         if not machines:
             time.sleep(3)
+    skipped = {code.strip() for code in settings.simulator_skip.split(",") if code.strip()}
+    machines = [m for m in machines if m[0] not in skipped]
+    if skipped:
+        print("Simulateur : machines laissées à la passerelle Modbus :", ", ".join(sorted(skipped)))
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="sobrio-simulator")
     client.connect(settings.mqtt_host, settings.mqtt_port)
     client.loop_start()

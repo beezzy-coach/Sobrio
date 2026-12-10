@@ -4,7 +4,7 @@
 
 **Sobrio est un projet open source** développé ticket après ticket, avec une revue de code systématique.
 
-Le squelette fonctionne déjà de bout en bout (simulateur d'usine → MQTT → ingestion → base → API → interface). Les fonctionnalités manquantes sont marquées dans le code par :
+Le squelette fonctionne déjà de bout en bout (simulateur d'usine → MQTT → ingestion → base → API → interface), avec en option une chaîne industrielle en C/C++ (compteur Modbus → passerelle → MQTT) et un capteur ESP32. Les fonctionnalités manquantes sont marquées dans le code par :
 
 ```python
 # TODO: À implémenter par le développeur (SOB-0XX)
@@ -12,7 +12,7 @@ Le squelette fonctionne déjà de bout en bout (simulateur d'usine → MQTT → 
 
 … et chaque `SOB-0XX` correspond à une User Story détaillée dans le [backlog du wiki](https://github.com/beezzy-coach/Sobrio/wiki/Backlog) et à une **issue GitHub** suivie sur le **kanban du projet**.
 
-> 💡 **Pas besoin de matériel.** Un simulateur d'usine publie en continu la puissance de 8 machines (compresseur, four, centres d'usinage, presse…), et le seed injecte 14 jours d'historique **factice**. Les tickets « iot & industrie » vous apprennent ensuite à brancher de vrais protocoles (Modbus, OPC UA).
+> 💡 **Pas besoin de matériel.** Un simulateur d'usine publie en continu la puissance de 8 machines (compresseur, four, centres d'usinage, presse…), et le seed injecte 14 jours d'historique **factice**. Les tickets « iot & industrie » et « embarqué » vous apprennent ensuite à brancher de vrais protocoles (Modbus, OPC UA) et un vrai capteur.
 
 ---
 
@@ -23,7 +23,9 @@ Le squelette fonctionne déjà de bout en bout (simulateur d'usine → MQTT → 
 | Frontend | React 18, TypeScript, Vite, React Router |
 | Backend | Python 3.12, FastAPI, Pydantic v2 |
 | Base de données | PostgreSQL 16 + TimescaleDB (séries temporelles), SQLAlchemy 2, Alembic |
-| IoT | MQTT (broker Mosquitto, client paho-mqtt), simulateur d'usine ; Modbus TCP et OPC UA à venir |
+| IoT | MQTT (broker Mosquitto, client paho-mqtt), simulateur d'usine ; OPC UA à venir |
+| Passerelle industrielle | C++17, CMake : lecture des compteurs en Modbus TCP, publication MQTT (protocoles codés sans dépendance) ; compteur Modbus simulé |
+| Capteur embarqué | C, ESP32 (ESP-IDF 5.1+) avec pince ampèremétrique ; mode simulé sur PC |
 | Tests | pytest (+ doctests), TestClient FastAPI |
 | Infra locale | Docker Compose |
 | Source de données | [éco2mix — RTE](https://odre.opendatasoft.com/explore/dataset/eco2mix-national-tr/) (intensité carbone de l'électricité, open data) |
@@ -85,7 +87,28 @@ cd backend && ruff check . && mypy app  # lint + typage
 cd backend && alembic revision --autogenerate -m "..."   # nouvelle migration
 cd frontend && npm run build            # build de production du front
 docker compose logs -f simulator ingestor   # voir passer les mesures
+SIMULATOR_SKIP=CMP-01,CTA-01,ECL-01 docker compose --profile passerelle up --build   # avec la passerelle C++
 docker compose down -v                  # tout arrêter ET effacer la base
+```
+
+### Passerelle (C++) et capteur (C)
+
+Il faut un compilateur C/C++ et CMake (Linux, macOS ou WSL) ; aucune bibliothèque externe.
+
+```bash
+# Passerelle Modbus TCP → MQTT et compteur simulé
+cmake -S gateway -B gateway/build && cmake --build gateway/build -j
+ctest --test-dir gateway/build --output-on-failure
+./gateway/build/compteur-simule &                         # compteur Modbus TCP sur le port 5020
+REGISTERS_FILE=gateway/registres.conf ./gateway/build/sobrio-gateway
+
+# Capteur : mode simulé et tests sur PC (pas besoin de carte)
+cmake -S firmware/host -B firmware/build-host && cmake --build firmware/build-host
+ctest --test-dir firmware/build-host --output-on-failure
+./firmware/build-host/capteur-simule USI TOUR-01 25
+
+# Capteur sur une vraie carte ESP32 (ESP-IDF 5.1 ou plus installé)
+cd firmware && idf.py set-target esp32 && idf.py build flash monitor
 ```
 
 ## 📚 Documentation
@@ -98,7 +121,8 @@ Toute la documentation du projet vit dans le **[wiki](https://github.com/beezzy-
 | [Architecture technique](https://github.com/beezzy-coach/Sobrio/wiki/Architecture) | Modèle de données, flux MQTT, API, arborescence |
 | [Maquettes](https://github.com/beezzy-coach/Sobrio/wiki/Maquettes) | Maquettes texte des écrans |
 | [Backlog](https://github.com/beezzy-coach/Sobrio/wiki/Backlog) | User Stories classées par difficulté |
-| [Simulateur et protocoles industriels](https://github.com/beezzy-coach/Sobrio/wiki/Simulateur-et-protocoles) | Profils de machines, topics MQTT, Modbus et OPC UA — **à lire avant tout ticket IoT** || [Contribuer](CONTRIBUTING.md) | Prendre un ticket, workflow Git, revue de code, documentation |
+| [Simulateur et protocoles industriels](https://github.com/beezzy-coach/Sobrio/wiki/Simulateur-et-protocoles) | Profils de machines, topics MQTT, Modbus et OPC UA — **à lire avant tout ticket IoT** |
+| [Passerelle et capteur (C/C++)](https://github.com/beezzy-coach/Sobrio/wiki/Passerelle-et-capteur) | Passerelle Modbus → MQTT, compteur simulé, capteur ESP32 — **à lire avant tout ticket embarqué** || [Contribuer](CONTRIBUTING.md) | Prendre un ticket, workflow Git, revue de code, documentation |
 
 ## ✅ Avancement
 

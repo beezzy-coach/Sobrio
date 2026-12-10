@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     mqtt_port: int = 1883
     mqtt_topic_prefix: str = "sobrio"
     simulator_speed: float = 1.0
+    # Machines laissées à un vrai compteur (ou au compteur simulé en C++), séparées par des virgules
+    simulator_skip: str = ""
 
     # éco2mix : intensité carbone de l'électricité française (SOB-020)
     use_mock_eco2mix: bool = True
